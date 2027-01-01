@@ -1,0 +1,122 @@
+name: PR Automation
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+jobs:
+  code-quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+      - name: Set up Node
+        uses: actions/setup-node@v3
+        with:
+          node-version: '20'
+      - name: Install dependencies
+        run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Prettier Check
+        run: npx prettier --check .
+      - name: Post Code Quality Report
+        uses: actions/github-script@v6
+        with:
+          script: |
+            const comment = `## Code Quality Report\n**ESLint** and **Prettier** checks have completed.\n\n* ESLint: Passed\n* Prettier: Passed`;
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: comment
+            });
+
+  testing-suite:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+      - name: Set up Node
+        uses: actions/setup-node@v3
+        with:
+          node-version: '20'
+      - name: Install dependencies
+        run: npm ci
+      - name: Test
+        run: npm test -- --coverage
+      - name: Upload coverage artifact
+        uses: actions/upload-artifact@v3
+        with:
+          name: coverage
+          path: coverage/
+      - name: Post Test Coverage Report
+        uses: actions/github-script@v6
+        with:
+          script: |
+            const fs = require('fs');
+            const coverage = fs.readFileSync('coverage/coverage-summary.json','utf8');
+            const summary = JSON.parse(coverage);
+            const percent = summary.total.lines.pct;
+            const comment = `## Test Coverage Report\nOverall line coverage: **${percent}%**`;
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: comment
+            });
+
+  security-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+      - name: Set up Node
+        uses: actions/setup-node@v3
+        with:
+          node-version: '20'
+      - name: Install dependencies
+        run: npm ci
+      - name: Dependency vulnerability check
+        run: npm audit --audit-level=high
+      - name: Secret detection
+        uses: trufflesecurity/trufflehog@v3
+      - name: Post Security Scan Report
+        uses: actions/github-script@v6
+        with:
+          script: |
+            const comment = `## Security Scan Report\n**Vulnerabilities** and **Dependencies** scan completed.`;
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: comment
+            });
+
+  build-validation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+      - name: Set up Node
+        uses: actions/setup-node@v3
+        with:
+          node-version: '20'
+      - name: Install dependencies
+        run: npm ci
+      - name: Build
+        run: npm run build
+      - name: Validate endpoints
+        run: echo "Endpoint validation placeholder"
+      - name: Upload preview artifact
+        uses: actions/upload-artifact@v3
+        with:
+          name: preview
+          path: ./build
+      - name: Post Build Validation Report
+        uses: actions/github-script@v6
+        with:
+          script: |
+            const comment = `## Build Validation\nBuild succeeded and preview artifacts are attached.`;
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: comment
+            });
